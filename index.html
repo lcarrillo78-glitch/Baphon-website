@@ -1094,14 +1094,18 @@
 </div>
 
 <script>
-  function showPage(name, anchorId) {
+  function showPage(name, anchorId, fromHistory) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.nav-links a[data-page]').forEach(a => a.classList.remove('active'));
     document.getElementById('page-' + name).classList.add('active');
     const link = document.querySelector('.nav-links a[data-page="' + name + '"]');
     if (link) link.classList.add('active');
-    if (name === 'conference') { history.replaceState(null, '', '#conference'); }
-    else if (location.hash === '#conference') { history.replaceState(null, '', location.pathname + location.search); }
+    // Record each page change in the browser history so the Back button works inside the site
+    if (!fromHistory) {
+      var url = location.pathname + location.search + (name === 'conference' ? '#conference' : '');
+      if (history.state && history.state.page === name) history.replaceState({ page: name }, '', url);
+      else history.pushState({ page: name }, '', url);
+    }
     if (anchorId) {
       setTimeout(() => {
         const el = document.getElementById(anchorId);
@@ -1121,7 +1125,17 @@
   window.addEventListener('DOMContentLoaded', function () {
     if (/#$/.test(location.href)) { history.replaceState(null, '', location.pathname + location.search); }
     var h = location.hash.replace('#', '');
-    if (h && document.getElementById('page-' + h)) showPage(h);
+    var startPage = (h && document.getElementById('page-' + h)) ? h : 'home';
+    if (startPage !== 'home') showPage(startPage, null, true);
+    history.replaceState({ page: startPage }, '');
+  });
+  // Back/Forward buttons: close an open photo first, otherwise switch to the page saved in history
+  window.addEventListener('popstate', function (e) {
+    var s = e.state || { page: 'home' };
+    if (!s.lightbox) hideLightbox();
+    var active = document.querySelector('.page.active');
+    var current = active ? active.id.replace('page-', '') : 'home';
+    if (s.page && s.page !== current && document.getElementById('page-' + s.page)) showPage(s.page, null, true);
   });
   function toggleMobile() { document.getElementById('nav-links').classList.toggle('open'); }
   function triggerReveals() {
@@ -1246,9 +1260,19 @@
     showLightboxImage();
     document.getElementById('lightbox-overlay').classList.add('active');
     document.body.style.overflow = 'hidden';
+    // Add a history step for the open photo, so Back closes the photo instead of leaving the site
+    if (!(history.state && history.state.lightbox)) {
+      var page = (history.state && history.state.page) || 'home';
+      history.pushState({ page: page, lightbox: true }, '');
+    }
   }
 
   function closeLightbox() {
+    if (history.state && history.state.lightbox) history.back(); // the popstate handler hides the photo
+    else hideLightbox();
+  }
+
+  function hideLightbox() {
     document.getElementById('lightbox-overlay').classList.remove('active');
     document.body.style.overflow = '';
   }
